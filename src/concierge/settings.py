@@ -1,6 +1,6 @@
 """Typed settings: one small group per concern, built lazily.
 
-Design (see docs/learning-log.md):
+Design:
 - Nothing is read at import time. A command asks for the groups it needs with
   `get_settings(SomeConfig)`, so `concierge --help` or `ingest` never need an OpenAI key.
 - Each group reads its own env prefix (POSTGRES_*, OPENAI_*, ...), so a missing variable

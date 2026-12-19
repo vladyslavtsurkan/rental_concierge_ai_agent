@@ -95,3 +95,35 @@ async def test_upsert_needs_the_key_columns(session_factory):
             await uow.events.upsert_many([{"type": "a"}], **EVENT_KEY)
         with pytest.raises(ValueError, match="no columns"):
             await uow.events.upsert({"idempotency_key": "k", "colour": "red"}, **EVENT_KEY)
+
+
+async def test_insert_missing_adds_new_rows_and_leaves_existing_ones_alone(session_factory, sql):
+    first = {"idempotency_key": "k", "type": "first", "payload": {"n": 1}}
+    async with UnitOfWork(session_factory) as uow:
+        await uow.events.insert_missing([first], **EVENT_KEY)
+    before = sql("SELECT type, payload::text, xmin::text FROM events")
+
+    changed = {**first, "type": "later", "payload": {"n": 2}}
+    new = {"idempotency_key": "other", "type": "new", "payload": {}}
+    async with UnitOfWork(session_factory) as uow:
+        await uow.events.insert_missing([changed, new], **EVENT_KEY)
+
+    assert (
+        sql("SELECT type, payload::text, xmin::text FROM events WHERE idempotency_key = 'k'")
+        == before
+    )
+    assert sql("SELECT count(*) FROM events") == [(2,)]
+
+
+async def test_insert_missing_needs_the_key_and_known_columns(session_factory):
+    async with UnitOfWork(session_factory) as uow:
+        with pytest.raises(ValueError, match="needs the key column"):
+            await uow.events.insert_missing([{"type": "a"}], **EVENT_KEY)
+        with pytest.raises(ValueError, match="no columns"):
+            await uow.events.insert_missing(
+                [{"idempotency_key": "k", "colour": "red"}], **EVENT_KEY
+            )
+        with pytest.raises(ValueError, match="same keys"):
+            await uow.events.insert_missing(
+                [{"idempotency_key": "a", "type": "x"}, {"idempotency_key": "b"}], **EVENT_KEY
+            )

@@ -1,36 +1,49 @@
-from dataclasses import dataclass
 from typing import Any
 
+from pydantic import BaseModel, ConfigDict, Field
 
-@dataclass(frozen=True)
-class ModelPricing:
-    "Stadard-tier USD per 1M tokens (prompts <= 272k input tokens)."
 
-    input_per_1m: float
-    cached_input_per_1m: float
-    output_per_1m: float
-    long_context_threshold: int | None = None
-    long_input_multiplier: float = 2.0
-    long_output_multiplier: float = 1.5
-    cache_write_multiplier: float = 1.25  # 30m cache write replaces uncached input rate
+class ModelPricing(BaseModel):
+    """Standard-tier USD per 1M tokens (prompts up to the long-context threshold)."""
 
+    model_config = ConfigDict(frozen=True)
+
+    input_per_1m: float = Field(ge=0)
+    cached_input_per_1m: float = Field(ge=0)
+    output_per_1m: float = Field(ge=0)
+    long_context_threshold: int | None = Field(default=None, gt=0)
+    long_input_multiplier: float = Field(default=2.0, gt=0)
+    long_output_multiplier: float = Field(default=1.5, gt=0)
+    cache_write_multiplier: float = Field(default=1.25, gt=0)  # replaces the uncached input rate
+
+
+def _price(
+    input_per_1m: float, cached: float, output_per_1m: float, long_context: int | None = None
+) -> ModelPricing:
+    return ModelPricing(
+        input_per_1m=input_per_1m,
+        cached_input_per_1m=cached,
+        output_per_1m=output_per_1m,
+        long_context_threshold=long_context,
+    )
+
+
+_LONG = 272_000  # prompts above this many input tokens use long-context pricing
 
 # Keep in sync with https://developers.openai.com/api/docs/pricing
 MODEL_PRICING: dict[str, ModelPricing] = {
-    # GPT-6 family (1.05M context, >272K triggers long-context pricing)
-    "gpt-6.3-astra": ModelPricing(8.00, 0.40, 40.00, long_context_threshold=272_000),
-    "gpt-6.2-astra": ModelPricing(8.00, 0.40, 40.00, long_context_threshold=272_000),
-    "gpt-6-astra": ModelPricing(10.00, 1.00, 50.00, long_context_threshold=272_000),
-    "gpt-6.2-sol": ModelPricing(2.00, 0.10, 10.00, long_context_threshold=272_000),
-    "gpt-6.1-sol": ModelPricing(2.00, 0.10, 10.00, long_context_threshold=272_000),
-    "gpt-6-sol": ModelPricing(2.00, 0.20, 10.00, long_context_threshold=272_000),
-    "gpt-6.1-terra": ModelPricing(1.00, 0.05, 5.00, long_context_threshold=272_000),
-    "gpt-6-luna": ModelPricing(0.10, 0.01, 0.50, long_context_threshold=272_000),
-    # GPT-5 / GPT-4o family
-    "gpt-5": ModelPricing(1.25, 0.125, 10.00),
-    "gpt-5-mini": ModelPricing(0.25, 0.025, 2.00),
-    "gpt-4o": ModelPricing(2.50, 1.25, 10.00),
-    "gpt-4o-mini": ModelPricing(0.15, 0.075, 0.60),
+    "gpt-6.3-astra": _price(8.00, 0.40, 40.00, _LONG),
+    "gpt-6.2-astra": _price(8.00, 0.40, 40.00, _LONG),
+    "gpt-6-astra": _price(10.00, 1.00, 50.00, _LONG),
+    "gpt-6.2-sol": _price(2.00, 0.10, 10.00, _LONG),
+    "gpt-6.1-sol": _price(2.00, 0.10, 10.00, _LONG),
+    "gpt-6-sol": _price(2.00, 0.20, 10.00, _LONG),
+    "gpt-6.1-terra": _price(1.00, 0.05, 5.00, _LONG),
+    "gpt-6-luna": _price(0.10, 0.01, 0.50, _LONG),
+    "gpt-5": _price(1.25, 0.125, 10.00),
+    "gpt-5-mini": _price(0.25, 0.025, 2.00),
+    "gpt-4o": _price(2.50, 1.25, 10.00),
+    "gpt-4o-mini": _price(0.15, 0.075, 0.60),
 }
 
 TIER_MULTIPLIERS: dict[str, float] = {

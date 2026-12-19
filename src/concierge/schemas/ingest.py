@@ -46,6 +46,8 @@ class TableStats(BaseModel):
     skipped: int = 0  # not an error: calendar rows outside the 90-day window
     loaded: int = 0
     rejected: int = 0
+    # Extra counters a loader wants to report (masking hits...). Counts only, never data.
+    details: dict[str, int] = Field(default_factory=dict)
 
     @property
     def reject_rate(self) -> float:

@@ -13,7 +13,7 @@ __pycache__/
 *.egg-info/
 dist/
 
-# data (Inside Airbnb files are large; CC BY 4.0, re-downloadable per ADR-001)
+# data (Inside Airbnb files are large and re-downloadable)
 data/raw/*
 !data/raw/.gitkeep
 data/rejected/*

@@ -1,6 +1,6 @@
 """Rejected-rows log: one JSON line per rejected row, with a reason and the row's key only.
 
-The raw row is never written (ADR-002 D7): it could hold PII, and the log is a plain file.
+The raw row is never written: it could hold PII, and the log is a plain file.
 """
 
 import json
@@ -70,7 +70,7 @@ def reject_reason(exc: ValidationError) -> str:
     """Short reason built from field names and error types only.
 
     Never from `exc` text or `errors()[i]["input"]`: those contain the bad value, and the
-    reject log must not hold source data (ADR-002 D7).
+    reject log must not hold source data.
     """
     parts = [f"{'.'.join(str(p) for p in err['loc'])}:{err['type']}" for err in exc.errors()]
     return "; ".join(parts[:3]) + (f" (+{len(parts) - 3} more)" if len(parts) > 3 else "")

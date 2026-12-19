@@ -172,7 +172,10 @@ class BaseRepository[ModelT: Base]:
                 raise ValueError(f"{self.table_name} has no column {name!r}")
 
     async def upsert(
-        self, values: Mapping[str, Any], *, conflict_columns: Sequence[str] | None = None
+        self,
+        values: Mapping[str, Any],
+        *,
+        conflict_columns: Sequence[str] | None = None,
     ) -> ModelT:
         """Insert one row, or update the existing one with the same key; returns the row.
 
@@ -219,15 +222,38 @@ class BaseRepository[ModelT: Base]:
         stmt, _ = self._upsert_statement(
             pg_insert(self.model.__table__), set(rows[0]), conflict_columns
         )
+        await self._execute_in_chunks(stmt, rows, chunk_size)
+
+    async def insert_missing(
+        self,
+        rows: Sequence[Mapping[str, Any]],
+        *,
+        conflict_columns: Sequence[str] | None = None,
+        chunk_size: int = 5000,
+    ) -> None:
+        """INSERT ... ON CONFLICT DO NOTHING: rows whose key exists are left exactly as they are.
+
+        For append-only data where the first version wins. Same checks and chunking as
+        `upsert_many`.
+        """
+        if not rows:
+            return
+        conflict = self._conflict_columns(set(rows[0]), conflict_columns)
+        stmt = pg_insert(self.model.__table__).on_conflict_do_nothing(index_elements=conflict)
+        await self._execute_in_chunks(stmt, rows, chunk_size)
+
+    async def _execute_in_chunks(
+        self, stmt: Any, rows: Sequence[Mapping[str, Any]], chunk_size: int
+    ) -> None:
         for chunk in itertools.batched(rows, chunk_size):
             if any(row.keys() != rows[0].keys() for row in chunk):
-                raise ValueError("all rows passed to upsert_many must have the same keys")
+                raise ValueError("all rows passed to a bulk write must have the same keys")
             await self.session.execute(stmt, [dict(row) for row in chunk])
 
-    def _upsert_statement(
-        self, stmt: Any, sent: set[str], conflict_columns: Sequence[str] | None
-    ) -> tuple[Any, list[str]]:
-        """Add ON CONFLICT ... DO UPDATE ... WHERE <a sent value changed> to an INSERT."""
+    def _conflict_columns(
+        self, sent: set[str], conflict_columns: Sequence[str] | None
+    ) -> list[str]:
+        """The key of a write, after checking the sent columns exist and include the key."""
         table = self.model.__table__
         if unknown := sent - set(table.columns.keys()):
             raise ValueError(f"{self.table_name} has no columns {sorted(unknown)}")
@@ -236,6 +262,15 @@ class BaseRepository[ModelT: Base]:
         if missing := [name for name in conflict if name not in sent]:
             # without the key the INSERT can never conflict: every call would add a new row
             raise ValueError(f"upsert on {self.table_name} needs the key column(s) {missing}")
+
+        return conflict
+
+    def _upsert_statement(
+        self, stmt: Any, sent: set[str], conflict_columns: Sequence[str] | None
+    ) -> tuple[Any, list[str]]:
+        """Add ON CONFLICT ... DO UPDATE ... WHERE <a sent value changed> to an INSERT."""
+        table = self.model.__table__
+        conflict = self._conflict_columns(sent, conflict_columns)
 
         skipped = {*conflict, *_AUTO_TIMESTAMPS}  # keys never change; timestamps are not "data"
         compared = [c.name for c in table.columns if c.name in sent and c.name not in skipped]

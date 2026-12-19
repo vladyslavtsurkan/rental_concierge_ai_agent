@@ -8,6 +8,7 @@ dependencies = [
     "alembic>=1.20.1",
     "langchain-openai>=1.8.9",
     "psycopg[binary]>=3.3.10",
+    "py3langid>=0.4.0",
     "pydantic-settings>=2.16.4",
     "sqlalchemy[asyncio]>=2.1.10",
     "typer>=0.29.3",

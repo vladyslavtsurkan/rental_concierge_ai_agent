@@ -1,10 +1,11 @@
 """The ingestion use case: load every requested snapshot and report what happened.
 
-Order and guarantees for one snapshot (ADR-002 D10):
-1. All three files must exist before anything is written.
+Order and guarantees for one snapshot:
+1. All source files must exist before anything is written.
 2. The `snapshots` row is written first (foreign keys need the parent), with completed_at = NULL.
 3. Neighbourhoods, then listings (unknown neighbourhood = reject), then calendar (listing not
-   loaded = reject). Each table is its own transaction: see `loaders.py`.
+   loaded = reject), then reviews (last 2 years, names masked). Each table is its own
+   transaction: see `loaders.py`.
 4. `completed_at` is set last. A snapshot with NULL completed_at is visibly unfinished.
 """
 
@@ -17,7 +18,14 @@ from concierge.schemas import IngestReport, IngestRequest, SnapshotReport, Table
 from concierge.sources import CITIES, LICENSE
 
 from .errors import IngestError
-from .loaders import CalendarLoader, ListingLoader, NeighbourhoodLoader, TableLoader
+from .loaders import (
+    CalendarLoader,
+    ListingLoader,
+    NeighbourhoodLoader,
+    ReviewLoader,
+    TableLoader,
+)
+from .names import KnownNames
 
 
 class IngestService:
@@ -32,24 +40,37 @@ class IngestService:
     ) -> IngestReport:
         """Load the snapshots one after another, oldest first.
 
-        `on_start` and `on_done` let a caller show progress (a snapshot takes about 30 seconds)
-        without the service knowing how, or whether, anything is printed.
+        `on_start` and `on_done` let a caller show progress without the service knowing how,
+        or whether, anything is printed.
         """
-        days = request.snapshots or self._find_snapshots(request.data_dir, request.city)
+        available = self._find_snapshots(request.data_dir, request.city)
+        days = request.snapshots or available
+        names = self._read_names(request, available)  # once, not once per snapshot
         reports: list[SnapshotReport] = []
         for day in days:
             if on_start is not None:
                 on_start(day)
-            report = await self.load_snapshot(request, day)
+            report = await self.load_snapshot(request, day, names=names)
             reports.append(report)
             if on_done is not None:
                 on_done(report)
         return IngestReport(city=request.city, snapshots=reports)
 
-    async def load_snapshot(self, request: IngestRequest, day: date) -> SnapshotReport:
+    async def load_snapshot(
+        self,
+        request: IngestRequest,
+        day: date,
+        *,
+        names: KnownNames | None = None,
+    ) -> SnapshotReport:
         source = CITIES[request.city]
         folder = request.data_dir / request.city / day.isoformat()
-        files = (NeighbourhoodLoader.file_name, ListingLoader.file_name, CalendarLoader.file_name)
+        files = (
+            NeighbourhoodLoader.file_name,
+            ListingLoader.file_name,
+            CalendarLoader.file_name,
+            ReviewLoader.file_name,
+        )
         missing = [name for name in files if not (folder / name).is_file()]
         if missing:
             raise IngestError(f"{day}: missing {', '.join(missing)} in {folder}")
@@ -77,10 +98,21 @@ class IngestService:
         listings = ListingLoader(day, known_neighbourhoods=known_neighbourhoods)
         tables.append(await load(listings))
         tables.append(await load(CalendarLoader(day, listing_ids=listings.loaded_ids)))
+        if names is None:
+            available = self._find_snapshots(request.data_dir, request.city)
+            names = self._read_names(request, available)
+        tables.append(await load(ReviewLoader(day, names)))
 
         async with UnitOfWork() as uow:  # completed last
             await uow.snapshots.mark_completed(day)
         return SnapshotReport(snapshot=day, tables=tables)
+
+    @staticmethod
+    def _read_names(request: IngestRequest, days: list[date]) -> KnownNames:
+        """Names from every snapshot folder on disk."""
+        city_dir = request.data_dir / request.city
+        since = min(ReviewLoader.window_start(day) for day in days)
+        return KnownNames.read((city_dir / day.isoformat() for day in days), since)
 
     @staticmethod
     def _find_snapshots(data_dir: Path, city: str) -> list[date]:

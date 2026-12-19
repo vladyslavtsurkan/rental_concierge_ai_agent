@@ -1,7 +1,4 @@
-"""The "smoke-llm" use case: one traced call to the model, with token counts and an estimated cost.
-
-Moved here from the CLI without changing its logic (the original code is the author's).
-"""
+"""The "smoke-llm" use case: one traced model call with token counts and an estimated cost."""
 
 from langchain_core.messages import AIMessage
 from langchain_core.tracers.context import collect_runs

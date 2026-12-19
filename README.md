@@ -4,14 +4,15 @@ Learning project: an agent for short-term rental search on open data.
 
 ## Data attribution
 Data: [Inside Airbnb](https://insideairbnb.com/get-the-data/), CC BY 4.0.
-City and snapshot dates: see `docs/adr/ADR-001-city-and-snapshots.md` (to be written).
+City: Seattle. Snapshots: 2026-06-15 and 2026-09-20.
 
 ## Quick start
     cp .env.example .env      # fill in secrets
     docker compose up -d
     uv sync
     uv run alembic upgrade head   # create the tables
-    uv run concierge ingest       # load every snapshot found in data/raw/seattle/ (safe to run again)
+    uv run concierge ingest       # load every snapshot found in data/raw/seattle/ (safe to run again, about 3 minutes)
+                                  # reviews: last 2 years, names masked, append-only. To re-mask: TRUNCATE reviews, then ingest
     uv run concierge --help
 
 ## Tests

@@ -17,6 +17,6 @@ class Event(UUIDv7PrimaryKeyMixin, TimestampMixin, Base):
     to_snapshot: Mapped[date | None]
     idempotency_key: Mapped[str] = mapped_column(
         unique=True,
-        comment="Replaying the same events twice must not create duplicates (Phase 6): "
+        comment="Replaying the same events twice must not create duplicates: "
         "insert ... ON CONFLICT DO NOTHING.",
     )

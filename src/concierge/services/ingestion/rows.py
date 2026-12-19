@@ -25,7 +25,7 @@ Amenities = Annotated[list[Any], BeforeValidator(parse_amenities)]
 
 
 class _SourceRow(BaseModel):
-    # extra="ignore": the listings file has ~90 columns, we keep only what ADR-002 lists.
+    # extra="ignore": the source files have more columns than we keep.
     model_config = ConfigDict(extra="ignore", str_strip_whitespace=True, populate_by_name=True)
 
     @model_validator(mode="before")
@@ -76,6 +76,18 @@ class ListingRow(_SourceRow):
     longitude: float = Field(ge=-180, le=180, allow_inf_nan=False)
     host_is_superhost: bool | None = None
     host_listings_count: Int32 | None = None
+
+
+class ReviewRow(_SourceRow):
+    """One line of reviews.csv.gz. `reviewer_id` is deliberately not declared: with
+    extra="ignore" it is dropped at validation and can never reach a log or the database.
+    `reviewer_name` is kept only until the comment is masked (see ReviewLoader.transform)."""
+
+    listing_id: int
+    id: int
+    date: dt.date
+    reviewer_name: str | None = None
+    comments: str = Field(min_length=1)
 
 
 class CalendarRow(_SourceRow):

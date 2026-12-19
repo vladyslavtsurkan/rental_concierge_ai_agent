@@ -1,7 +1,7 @@
 """Alembic environment. The database URL comes from the POSTGRES_* settings, never from alembic.ini.
 
 The schema source of truth is the SQLAlchemy models (`concierge.db.models`). Migrations are
-generated with `alembic revision --autogenerate` and then reviewed by hand (ADR-002 D10).
+generated with `alembic revision --autogenerate` and then reviewed by hand.
 """
 
 from logging.config import fileConfig

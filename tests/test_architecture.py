@@ -43,11 +43,12 @@ def test_services_do_not_print_or_use_typer():
         assert "print(" not in path.read_text(), f"{path.name} must not print"
 
 
-def test_services_and_schemas_use_pydantic_not_dataclasses():
+def test_the_source_uses_pydantic_not_dataclasses():
     """One way to define data in this project: pydantic models."""
-    for package in ("services", "schemas"):
-        for path in (SRC / package).rglob("*.py"):
-            assert "dataclasses" not in imported_modules(path), f"{path.name} uses dataclasses"
+    files = list(SRC.rglob("*.py"))
+    assert len(files) > 20, "source tree not found"
+    for path in files:
+        assert "dataclasses" not in imported_modules(path), f"{path.name} uses dataclasses"
 
 
 def test_the_public_surface_of_services_defines_no_pydantic_models():
@@ -112,3 +113,42 @@ def test_only_entry_points_open_the_database():
             assert "concierge.bootstrap" not in imported_modules(path), (
                 f"{path.relative_to(SRC)} imports concierge.bootstrap: use run_with_database"
             )
+
+
+def test_utils_are_leaves():
+    """`utils` (HTML cleaning, PII masking, language detection) is reused wherever raw text could
+    leave the process (before an LLM, before a trace). It must not depend on the database, the
+    services, the CLI or tracing, and nothing that sees raw text may send it to LangSmith."""
+    forbidden = {"sqlalchemy", "psycopg", "typer", "langsmith", "langchain", "langchain_core"}
+    forbidden_inside = {"concierge.db", "concierge.services", "concierge.cli", "concierge.schemas"}
+    files = list((SRC / "utils").rglob("*.py"))
+    assert len(files) >= 5, "utils package not found"
+    for path in files:
+        modules = imported_modules(path)
+        assert not {m for m in modules if m.split(".")[0] in forbidden}, path.name
+        assert not {m for m in modules if any(m.startswith(f) for f in forbidden_inside)}, path.name
+        assert "dataclasses" not in modules, f"{path.name} uses dataclasses"
+        assert "print(" not in path.read_text(), f"{path.name} must not print"
+
+
+def test_importing_the_masker_does_not_load_the_language_model():
+    """The `__init__` files in `utils` have no imports, so the masker does not load py3langid and
+    numpy. Checked at runtime in a fresh interpreter."""
+    heavy = ("py3langid", "numpy", "concierge.utils.text.language")
+    code = (
+        "import sys, concierge.utils.text.pii; "
+        f"print(sorted(m for m in {heavy!r} if m in sys.modules))"
+    )
+    result = subprocess.run(  # noqa: S603 - fixed command, no outside input
+        [sys.executable, "-I", "-c", code], capture_output=True, text=True, check=True
+    )
+    assert result.stdout.strip() == "[]", f"the masker loads: {result.stdout.strip()}"
+
+
+def test_ingestion_never_traces_the_text_it_reads():
+    """Raw reviews pass through ingestion: no LangSmith or LangChain import may live there."""
+    for path in (SRC / "services" / "ingestion").rglob("*.py"):
+        offenders = {
+            m for m in imported_modules(path) if m.split(".")[0] in {"langsmith", "langchain"}
+        }
+        assert not offenders, f"{path.name} imports {offenders}"

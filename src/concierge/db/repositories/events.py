@@ -13,7 +13,7 @@ class EventRepository(BaseRepository[Event]):
     async def add_if_absent(self, *, idempotency_key: str, type: str, **values: Any) -> bool:
         """Insert once per idempotency key. Returns False when the event already existed.
 
-        Replaying the same events twice must not create duplicates (Phase 6).
+        Replaying the same events twice must not create duplicates.
         """
         stmt = (
             insert(Event)

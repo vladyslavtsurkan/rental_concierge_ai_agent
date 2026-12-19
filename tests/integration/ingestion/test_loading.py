@@ -49,7 +49,7 @@ async def test_reject_log_has_reasons_and_keys_but_no_source_text(
 
 
 async def test_second_run_changes_nothing(sql, source, tmp_path, run_ingest):
-    """The phase criterion: running ingest twice gives no duplicates and rewrites nothing."""
+    """Running ingest twice gives no duplicates and rewrites nothing."""
     counts_sql = (
         "SELECT (SELECT count(*) FROM listings), (SELECT count(*) FROM calendar), "
         "(SELECT count(*) FROM neighbourhoods), (SELECT count(*) FROM snapshots)"

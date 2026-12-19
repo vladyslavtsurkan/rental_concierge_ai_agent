@@ -21,8 +21,9 @@ SNAPSHOT = date(2026, 9, 20)
 
 LISTING_COLUMNS = [
     "id", "name", "listing_url", "property_type", "room_type", "accommodates", "amenities",
-    "price", "neighbourhood_cleansed", "latitude", "longitude", "description",
+    "price", "neighbourhood_cleansed", "latitude", "longitude", "description", "host_name",
 ]  # fmt: skip
+REVIEW_COLUMNS = ["listing_id", "id", "date", "reviewer_id", "reviewer_name", "comments"]
 
 
 @pytest.fixture
@@ -48,6 +49,26 @@ def listing_row():
             "latitude": "47.65",
             "longitude": "-122.35",
             "description": "Nice place",
+            "host_name": "Hostname",
+        }
+        row.update(overrides)
+        return row
+
+    return make
+
+
+@pytest.fixture
+def review_row():
+    """Factory: one raw review row. Names here are made up."""
+
+    def make(listing_id: int, review_id: int, day: str = "2026-09-01", **overrides: str):
+        row = {
+            "listing_id": str(listing_id),
+            "id": str(review_id),
+            "date": day,
+            "reviewer_id": f"9{review_id}",
+            "reviewer_name": "Guesty",
+            "comments": "Lovely stay, would come back.",
         }
         row.update(overrides)
         return row
@@ -72,8 +93,11 @@ def calendar_row():
 
 
 @pytest.fixture
-def write_snapshot():
-    """Factory: write one snapshot's three CSV files under `root/seattle/<date>/`."""
+def write_snapshot(review_row):
+    """Factory: write one snapshot's four CSV files under `root/seattle/<date>/`.
+
+    `reviews=None` writes one harmless review, because ingest refuses a file with no rows.
+    """
 
     def make(
         root: Path,
@@ -84,6 +108,7 @@ def write_snapshot():
             ("Ballard", "NW"),
         ),
         snapshot: date = SNAPSHOT,
+        reviews: list[dict[str, str]] | None = None,
     ) -> Path:
         folder = root / "seattle" / snapshot.isoformat()
         folder.mkdir(parents=True)
@@ -100,6 +125,10 @@ def write_snapshot():
             writer = csv.DictWriter(handle, fieldnames=cal_columns)
             writer.writeheader()
             writer.writerows(calendar)
+        with gzip.open(folder / "reviews.csv.gz", "wt", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=REVIEW_COLUMNS)
+            writer.writeheader()
+            writer.writerows([review_row(1, 1)] if reviews is None else reviews)
         return folder
 
     return make

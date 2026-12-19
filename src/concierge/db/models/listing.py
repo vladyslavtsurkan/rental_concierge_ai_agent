@@ -39,8 +39,7 @@ class Listing(Base):
     amenities: Mapped[list[Any]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     price: Mapped[Decimal | None] = mapped_column(
         Numeric(10, 2),
-        comment="USD per night. NULL when the source is empty (about 15%). "
-        "Never 0 as a placeholder.",
+        comment="USD per night. NULL when the source is empty. Never 0 as a placeholder.",
     )
     minimum_nights: Mapped[int | None]
     maximum_nights: Mapped[int | None] = mapped_column(

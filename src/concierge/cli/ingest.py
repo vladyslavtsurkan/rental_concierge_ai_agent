@@ -18,6 +18,10 @@ def _show_done(report: SnapshotReport) -> None:
             f"  {stats.table:<15} read {stats.read:>9,}  skipped {stats.skipped:>9,}  "
             f"loaded {stats.loaded:>9,}  rejected {stats.rejected:>6,}"
         )
+        if stats.details:  # counts only, never data
+            typer.echo(
+                "    " + ", ".join(f"{name} {count:,}" for name, count in stats.details.items())
+            )
 
 
 @handle_errors
@@ -37,7 +41,7 @@ def ingest(
         float, typer.Option(help="Roll a table back above this share of bad rows (0 to 1).")
     ] = 0.05,
 ) -> None:
-    """Load Inside Airbnb CSVs (neighbourhoods, listings, calendar) into Postgres.
+    """Load Inside Airbnb CSVs (neighbourhoods, listings, calendar, reviews) into Postgres.
 
     Safe to run again: every write is an upsert on the natural key.
     """
