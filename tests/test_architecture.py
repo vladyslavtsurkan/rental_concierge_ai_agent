@@ -1,0 +1,114 @@
+"""Layering rules, checked on the source files (no database needed)."""
+
+import ast
+import subprocess
+import sys
+from pathlib import Path
+
+SRC = Path(__file__).resolve().parents[1] / "src" / "concierge"
+
+
+def imported_modules(path: Path) -> set[str]:
+    tree = ast.parse(path.read_text())
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            found.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+            found.add(node.module)
+    return found
+
+
+def test_repositories_do_not_commit():
+    """Only the Unit of Work owns the transaction."""
+    for path in (SRC / "db" / "repositories").glob("*.py"):
+        assert ".commit(" not in path.read_text(), f"{path.name} must not commit"
+
+
+def test_cli_and_services_do_not_touch_the_database_driver():
+    """Commands and use cases reach the database only through repositories / Database()."""
+    for package in ("cli", "services"):
+        files = list((SRC / package).rglob("*.py"))
+        assert files, f"{package} package not found"
+        for path in files:
+            offenders = {
+                m for m in imported_modules(path) if m.split(".")[0] in {"sqlalchemy", "psycopg"}
+            }
+            assert not offenders, f"{package}/{path.name} imports {offenders}"
+
+
+def test_services_do_not_print_or_use_typer():
+    for path in (SRC / "services").rglob("*.py"):
+        assert "typer" not in imported_modules(path), f"{path.name} must not import typer"
+        assert "print(" not in path.read_text(), f"{path.name} must not print"
+
+
+def test_services_and_schemas_use_pydantic_not_dataclasses():
+    """One way to define data in this project: pydantic models."""
+    for package in ("services", "schemas"):
+        for path in (SRC / package).rglob("*.py"):
+            assert "dataclasses" not in imported_modules(path), f"{path.name} uses dataclasses"
+
+
+def test_the_public_surface_of_services_defines_no_pydantic_models():
+    """Request, report and result models live in `concierge.schemas`; services only use them.
+
+    The public surface is a service module, a service package's `__init__.py` and its
+    `service.py`. Private modules of a package (e.g. `ingestion/rows.py`) may define internal
+    models that never cross a layer boundary.
+    """
+    services = SRC / "services"
+    public = [
+        *services.glob("*.py"),
+        *services.glob("*/__init__.py"),
+        *services.glob("*/service.py"),
+    ]
+    assert any(p.parent.name == "ingestion" for p in public), "ingestion package not found"
+    for path in public:
+        tree = ast.parse(path.read_text())
+        defined = [
+            node.name
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ClassDef)
+            and any(getattr(base, "id", None) == "BaseModel" for base in node.bases)
+        ]
+        assert not defined, f"{path.name} defines models {defined}: move them to concierge/schemas"
+
+
+def test_repositories_use_statements_not_legacy_session_methods():
+    """Queries are built with select/insert/update/delete and run with execute/scalars."""
+    legacy = (".get(self.model", ".add(", ".delete(obj", ".merge(", ".refresh(", ".query(")
+    for path in (SRC / "db" / "repositories").glob("*.py"):
+        text = path.read_text()
+        for call in legacy:
+            assert f"session{call}" not in text, (
+                f"{path.name} uses session{call}...: build a statement"
+            )
+
+
+def test_importing_schemas_does_not_load_the_database_layer():
+    """Schemas are plain models: an agent tool that needs `IngestRequest` must not import the ORM.
+
+    Checked at runtime in a fresh interpreter, so transitive imports count too.
+    """
+    code = (
+        "import sys, concierge.schemas; "
+        "print(sorted(m for m in sys.modules if m == 'sqlalchemy' or m.startswith('concierge.db')))"
+    )
+    result = subprocess.run(  # noqa: S603 - fixed command, no outside input
+        [sys.executable, "-I", "-c", code], capture_output=True, text=True, check=True
+    )
+    assert result.stdout.strip() == "[]", f"concierge.schemas loads: {result.stdout.strip()}"
+
+
+def test_only_entry_points_open_the_database():
+    """`Database` (the composition root) is opened by an entry point, never by a command or service.
+
+    Today that is `cli/runner.py`; a server's startup hook will be the second one.
+    """
+    allowed = {SRC / "bootstrap.py", SRC / "cli" / "runner.py"}
+    for path in SRC.rglob("*.py"):
+        if path not in allowed:
+            assert "concierge.bootstrap" not in imported_modules(path), (
+                f"{path.relative_to(SRC)} imports concierge.bootstrap: use run_with_database"
+            )

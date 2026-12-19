@@ -1,0 +1,4 @@
+__all__ = ["AGENT_MODEL", "AGENT_EFFORT_LEVEL"]
+
+AGENT_MODEL = "gpt-6-luna"
+AGENT_EFFORT_LEVEL = "low"

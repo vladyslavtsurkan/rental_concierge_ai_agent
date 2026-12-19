@@ -1,0 +1,26 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+
+# data (Inside Airbnb files are large; CC BY 4.0, re-downloadable per ADR-001)
+data/raw/*
+!data/raw/.gitkeep
+data/rejected/*
+!data/rejected/.gitkeep
+docs
+
+# ide / os
+.idea/
+.vscode/
+.DS_Store
