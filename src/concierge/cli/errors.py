@@ -14,9 +14,11 @@ import typer
 from pydantic import ValidationError
 
 from concierge.db.errors import DatabaseUnavailableError
+from concierge.services.indexing import IndexingError
 from concierge.services.ingestion import IngestError
 from concierge.services.llm_smoke import OutputTruncatedError, TracingDisabledError
 from concierge.settings import ConfigError
+from concierge.vectorstore import VectorStoreError
 
 
 def _invalid_options(exc: ValidationError) -> str:
@@ -34,6 +36,8 @@ _RULES: list[tuple[type[BaseException], Callable[[Any], str], int]] = [
     (ConfigError, lambda e: f"Configuration error: {e}", 2),
     (ValidationError, _invalid_options, 2),
     (IngestError, lambda e: f"Ingest failed: {e}", 1),
+    (IndexingError, lambda e: f"Indexing failed: {e}", 1),
+    (VectorStoreError, lambda e: f"Vector store error: {e}", 1),
     (DatabaseUnavailableError, str, 1),
     (TracingDisabledError, str, 1),
     (OutputTruncatedError, str, 1),

@@ -49,3 +49,10 @@ def test_long_prompts_cost_more_per_token():
 
 def test_a_cheaper_service_tier_scales_the_cost():
     assert estimate_cost_usd("gpt-6-luna", USAGE, service_tier="batch") == pytest.approx(0.03)
+
+
+def test_embedding_cost_is_input_tokens_only():
+    from concierge.pricing import estimate_embedding_cost_usd
+
+    assert estimate_embedding_cost_usd("text-embedding-3-small", 1_000_000) == 0.02
+    assert estimate_embedding_cost_usd("unknown-embedder", 10) is None

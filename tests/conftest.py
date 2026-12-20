@@ -19,7 +19,7 @@ from langsmith.utils import get_env_var
 
 from concierge.settings import BaseConfig, get_settings
 
-_CONFIG_PREFIXES = ("LANGSMITH_", "LANGCHAIN_", "OPENAI_", "POSTGRES_", "QDRANT_")
+_CONFIG_PREFIXES = ("LANGSMITH_", "LANGCHAIN_", "OPENAI_", "POSTGRES_", "QDRANT_", "EMBEDDING_")
 _TRACING_PREFIXES = ("LANGSMITH_", "LANGCHAIN_")
 _INTEGRATION_DIR = Path(__file__).parent / "integration"
 

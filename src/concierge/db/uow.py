@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from .repositories import (
     CalendarRepository,
+    EmbeddingCacheRepository,
     EventRepository,
     HoldRepository,
     ListingRepository,
@@ -61,6 +62,7 @@ class UnitOfWork:
     holds: HoldRepository
     saved_searches: SavedSearchRepository
     events: EventRepository
+    embedding_cache: EmbeddingCacheRepository
 
     def __init__(self, session_factory: async_sessionmaker[AsyncSession] | None = None) -> None:
         self._explicit_factory = session_factory
@@ -82,6 +84,7 @@ class UnitOfWork:
         self.holds = HoldRepository(session)
         self.saved_searches = SavedSearchRepository(session)
         self.events = EventRepository(session)
+        self.embedding_cache = EmbeddingCacheRepository(session)
         return self
 
     async def __aexit__(

@@ -88,7 +88,7 @@ def clean_db(
     with _connect(pg_env, test_database) as conn:
         conn.execute(
             "TRUNCATE holds, saved_searches, events, reviews, calendar, listings, "
-            "neighbourhoods, snapshots CASCADE"
+            "neighbourhoods, snapshots, embedding_cache CASCADE"
         )
     yield
 

@@ -1,5 +1,6 @@
 import typer
 
+from .index import index
 from .ingest import ingest
 from .smoke import smoke_llm
 
@@ -16,3 +17,4 @@ def main() -> None:
 
 app.command()(ingest)
 app.command()(smoke_llm)
+app.command()(index)

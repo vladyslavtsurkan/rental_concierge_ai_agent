@@ -46,6 +46,12 @@ MODEL_PRICING: dict[str, ModelPricing] = {
     "gpt-4o-mini": _price(0.15, 0.075, 0.60),
 }
 
+# USD per 1M input tokens; embeddings have no output tokens.
+EMBEDDING_PRICING: dict[str, float] = {
+    "text-embedding-3-small": 0.02,
+    "text-embedding-3-large": 0.13,
+}
+
 TIER_MULTIPLIERS: dict[str, float] = {
     "default": 1.0,
     "standard": 1.0,
@@ -100,3 +106,9 @@ def estimate_cost_usd(
     ) / 1_000_000
 
     return cost * tier_mult
+
+
+def estimate_embedding_cost_usd(model_name: str, tokens: int) -> float | None:
+    """USD for embedding `tokens` input tokens; None when the model is not in the table."""
+    price = EMBEDDING_PRICING.get(model_name)
+    return None if price is None else tokens * price / 1_000_000

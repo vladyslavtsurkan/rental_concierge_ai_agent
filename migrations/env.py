@@ -10,8 +10,8 @@ from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.engine import create_engine
 
-from concierge.db.engine import database_url
 from concierge.db.models import Base
+from concierge.settings import PostgresConfig, get_settings
 
 config = context.config
 if config.config_file_name is not None:
@@ -22,7 +22,7 @@ target_metadata = Base.metadata
 
 def run_migrations_offline() -> None:
     context.configure(
-        url=database_url().render_as_string(hide_password=False),
+        url=get_settings(PostgresConfig).url.get_secret_value(),
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -33,7 +33,9 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
-    engine = create_engine(database_url(), poolclass=pool.NullPool)
+    engine = create_engine(
+        get_settings(PostgresConfig).url.get_secret_value(), poolclass=pool.NullPool
+    )
     with engine.connect() as connection:
         context.configure(
             connection=connection,

@@ -152,3 +152,47 @@ def test_ingestion_never_traces_the_text_it_reads():
             m for m in imported_modules(path) if m.split(".")[0] in {"langsmith", "langchain"}
         }
         assert not offenders, f"{path.name} imports {offenders}"
+
+
+def test_indexing_reads_only_the_masked_review_text():
+    """Review text leaves Postgres for an external API only in its masked form."""
+    from concierge.db.repositories import ReviewRepository
+
+    selected = {c.name for c in ReviewRepository.texts_statement("en").selected_columns}
+    assert selected == {"listing_id", "id", "date", "comment_masked"}
+
+
+def test_only_the_vectorstore_package_imports_the_qdrant_client():
+    """Qdrant is reached through `concierge.vectorstore`, the way Postgres is through `db`."""
+    inside = SRC / "vectorstore"
+    assert any(inside.rglob("*.py")), "vectorstore package not found"
+    for path in SRC.rglob("*.py"):
+        if inside in path.parents:
+            continue
+        offenders = {m for m in imported_modules(path) if m.split(".")[0] == "qdrant_client"}
+        assert not offenders, (
+            f"{path.relative_to(SRC)} imports {offenders}: use concierge.vectorstore"
+        )
+
+
+def test_vectorstore_is_a_leaf_below_the_services():
+    forbidden = {"concierge.db", "concierge.services", "concierge.cli", "concierge.schemas"}
+    heavy = {"sqlalchemy", "langchain", "langchain_core", "langchain_openai", "langsmith"}
+    for path in (SRC / "vectorstore").rglob("*.py"):
+        modules = imported_modules(path)
+        assert not {m for m in modules if any(m.startswith(f) for f in forbidden)}, path.name
+        assert not {m for m in modules if m.split(".")[0] in heavy}, path.name
+        assert "print(" not in path.read_text(), f"{path.name} must not print"
+
+
+def test_indexing_does_not_trace():
+    """Indexing sends hundreds of thousands of texts: none of them may become a trace."""
+    files = [*(SRC / "services" / "indexing").rglob("*.py"), *(SRC / "vectorstore").rglob("*.py")]
+    assert len(files) >= 10, "indexing and vectorstore packages not found"
+    for path in files:
+        offenders = {
+            m
+            for m in imported_modules(path)
+            if m.split(".")[0] == "langsmith" or m == "concierge.tracing"
+        }
+        assert not offenders, f"{path.name} imports {offenders}"

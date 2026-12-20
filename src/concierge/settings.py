@@ -13,8 +13,9 @@ Design:
 from functools import cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import quote
 
-from pydantic import SecretStr, ValidationError
+from pydantic import Field, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
@@ -37,12 +38,25 @@ class PostgresConfig(BaseConfig):
     host: str = "localhost"
     port: int = 5432
 
+    @property
+    def url(self) -> SecretStr:
+        """SQLAlchemy URL for the psycopg driver. Secret: it holds the password."""
+        user, password, db = (
+            quote(part, safe="") for part in (self.user, self.password.get_secret_value(), self.db)
+        )
+        return SecretStr(f"postgresql+psycopg://{user}:{password}@{self.host}:{self.port}/{db}")
+
 
 class QdrantConfig(BaseConfig):
     model_config = SettingsConfigDict(env_prefix="QDRANT_")
 
+    host: str = "localhost"
     http_port: int = 6333
     grpc_port: int = 6334
+
+    @property
+    def url(self) -> str:
+        return f"http://{self.host}:{self.http_port}"
 
 
 class LangSmithConfig(BaseConfig):
@@ -53,6 +67,13 @@ class LangSmithConfig(BaseConfig):
     agent_id: str | None = None
     agent_environment: Literal["local", "development", "staging", "production"] = "local"
     endpoint: str | None = None  # only for non-US regions
+
+
+class EmbeddingConfig(BaseConfig):
+    model_config = SettingsConfigDict(env_prefix="EMBEDDING_")
+
+    model: str = "text-embedding-3-small"
+    dim: int = Field(default=1536, gt=0)
 
 
 class ModelConfig(BaseConfig):

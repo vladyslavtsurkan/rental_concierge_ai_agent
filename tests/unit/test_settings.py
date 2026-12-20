@@ -79,3 +79,35 @@ def test_real_env_beats_dotenv_file(monkeypatch, tmp_path):
     get_settings.cache_clear()
     monkeypatch.setenv("OPENAI_API_KEY", "from-env")
     assert get_settings(ModelConfig).api_key.get_secret_value() == "from-env"
+
+
+def _postgres_env(monkeypatch, **changes):
+    values = {"POSTGRES_USER": "concierge", "POSTGRES_PASSWORD": "pw", "POSTGRES_DB": "concierge"}
+    for key, value in (values | changes).items():
+        monkeypatch.setenv(key, value)
+
+
+def test_postgres_url_is_built_from_the_parts(monkeypatch):
+    _postgres_env(monkeypatch, POSTGRES_HOST="db", POSTGRES_PORT="5433")
+
+    url = get_settings(PostgresConfig).url.get_secret_value()
+
+    assert url == "postgresql+psycopg://concierge:pw@db:5433/concierge"
+
+
+def test_postgres_url_keeps_special_characters_intact(monkeypatch):
+    from sqlalchemy.engine import make_url
+
+    _postgres_env(monkeypatch, POSTGRES_USER="us er", POSTGRES_PASSWORD="p@ss:/w?d%#")
+
+    parsed = make_url(get_settings(PostgresConfig).url.get_secret_value())
+
+    assert (parsed.username, parsed.password) == ("us er", "p@ss:/w?d%#")
+
+
+def test_postgres_url_hides_the_password_in_repr_and_str(monkeypatch):
+    _postgres_env(monkeypatch, POSTGRES_PASSWORD=SECRET)
+    url = get_settings(PostgresConfig).url
+
+    assert url.get_secret_value().count(SECRET) == 1  # the value really is in there
+    assert not _leaks(repr(url), str(url))

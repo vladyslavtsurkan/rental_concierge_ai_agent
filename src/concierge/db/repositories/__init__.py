@@ -1,5 +1,6 @@
 from .base import BaseRepository
 from .calendar import CalendarRepository
+from .embedding_cache import EmbeddingCacheRepository
 from .events import EventRepository
 from .holds import HoldRepository
 from .listings import ListingRepository
@@ -11,6 +12,7 @@ from .snapshots import SnapshotRepository
 __all__ = [
     "BaseRepository",
     "CalendarRepository",
+    "EmbeddingCacheRepository",
     "EventRepository",
     "HoldRepository",
     "ListingRepository",
