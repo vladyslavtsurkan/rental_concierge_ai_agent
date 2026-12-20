@@ -14,8 +14,9 @@ def smoke_llm(prompt: Annotated[str, typer.Option(help="User's prompt")]) -> Non
     typer.echo(result.text)
     if result.usage:
         usage = result.usage
+        cost = "unknown" if usage.cost_usd is None else f"${usage.cost_usd:.6f}"
         typer.echo(
             f"[RUN ID: {result.run_id}] Input: {usage.input_tokens} | "
             f"Output: {usage.output_tokens} | Total: {usage.total_tokens} | "
-            f"Reasoning: {usage.reasoning_tokens} | Cost: ${usage.cost_usd}"
+            f"Reasoning: {usage.reasoning_tokens} | Cost: {cost}"
         )

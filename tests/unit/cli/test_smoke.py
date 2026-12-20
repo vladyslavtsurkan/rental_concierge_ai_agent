@@ -84,3 +84,35 @@ def test_smoke_llm_survives_a_response_without_usage(monkeypatch, fake_chat_mode
 
     assert result.exit_code == 0
     assert "Hi!" in result.output
+
+
+def test_a_response_cut_at_the_output_limit_is_a_short_error(monkeypatch, fake_chat_model):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    cut = AIMessage(
+        content=[{"type": "reasoning", "summary": []}],
+        response_metadata={"status": "incomplete"},
+    )
+    monkeypatch.setattr(fake_chat_model, "reply", cut)
+
+    result = runner.invoke(cli.app, ["smoke-llm", "--prompt", "say hi"])
+
+    assert result.exit_code == 1
+    assert "output limit" in result.output
+    assert "Traceback" not in result.output
+
+
+def test_the_cost_is_printed_in_plain_decimals_or_as_unknown(monkeypatch, fake_chat_model):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    result = runner.invoke(cli.app, ["smoke-llm", "--prompt", "say hi"])
+    assert "Cost: $0.0000" in result.output
+    assert "e-" not in result.output
+
+    unknown = AIMessage(
+        content=[{"type": "text", "text": "Hi"}],
+        response_metadata={"model_name": "no-such-model"},
+        usage_metadata={"input_tokens": 1, "output_tokens": 1, "total_tokens": 2},
+    )
+    monkeypatch.setattr(fake_chat_model, "reply", unknown)
+    result = runner.invoke(cli.app, ["smoke-llm", "--prompt", "say hi"])
+    assert result.exit_code == 0
+    assert "Cost: unknown" in result.output

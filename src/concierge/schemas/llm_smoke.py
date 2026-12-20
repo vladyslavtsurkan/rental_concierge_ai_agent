@@ -8,7 +8,7 @@ class TokenUsage(BaseModel):
     output_tokens: int | None
     total_tokens: int | None
     reasoning_tokens: int | None
-    cost_usd: float
+    cost_usd: float | None  # None when the model has no entry in the price table
 
 
 class SmokeLLMResult(BaseModel):

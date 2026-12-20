@@ -195,3 +195,25 @@ def test_other_names_of_the_same_reviewer_are_masked_too():
     result = masker.mask("Tim and Timothy loved it, thanks Tim!", guest_names=["Timothy", "Tim"])
     assert result.text == "[GUEST] and [GUEST] loved it, thanks [GUEST]!"
     assert result.guest == 3
+
+
+def test_a_possessive_without_an_apostrophe_is_masked():
+    result = masker.mask(
+        "We loved Lucas place and Annas tips", host_names=["Luca"], guest_names=["Anna"]
+    )
+    assert result.text == "We loved [HOST] place and [GUEST] tips"
+    assert (result.host, result.guest) == (1, 1)
+
+
+def test_short_names_do_not_get_the_possessive_rule():
+    assert mask("Pats and Rays", reviewer="Pat", hosts=("Ray",)) == "Pats and Rays"
+
+
+def test_the_possessive_rule_leaves_other_words_and_skipped_host_words_alone():
+    assert mask("Lucas, Luc and Lucy", reviewer="Luca") == "[GUEST], Luc and Lucy"
+    assert mask("The homes were nice", hosts=("Home",)) == "The homes were nice"  # skip list
+
+
+def test_possessive_masking_is_idempotent():
+    once = mask("Lucas place", hosts=("Luca",))
+    assert mask(once, hosts=("Luca",)) == once

@@ -18,6 +18,7 @@ data/raw/*
 !data/raw/.gitkeep
 data/rejected/*
 !data/rejected/.gitkeep
+data/labels/
 docs
 
 # ide / os

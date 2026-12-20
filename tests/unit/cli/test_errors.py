@@ -10,7 +10,7 @@ from concierge.cli.errors import describe_error, handle_errors
 from concierge.db.errors import DatabaseUnavailableError
 from concierge.schemas import IngestRequest
 from concierge.services.ingestion import IngestError
-from concierge.services.llm_smoke import TracingDisabledError
+from concierge.services.llm_smoke import OutputTruncatedError, TracingDisabledError
 from concierge.settings import ConfigError
 
 REQUEST = httpx.Request("POST", "https://api.openai.test/v1/responses")
@@ -27,6 +27,7 @@ def status_error(cls, status):
         (IngestError("listings: too many rejects"), 1, "Ingest failed: listings"),
         (DatabaseUnavailableError("localhost", 5432), 1, "localhost:5432"),
         (TracingDisabledError("Tracing is not available"), 1, "Tracing is not available"),
+        (OutputTruncatedError("stopped at the output limit"), 1, "output limit"),
         (status_error(openai.AuthenticationError, 401), 1, "authentication failed"),
         (status_error(openai.PermissionDeniedError, 403), 1, "permission denied"),
         (status_error(openai.RateLimitError, 429), 1, "rate limit or quota"),

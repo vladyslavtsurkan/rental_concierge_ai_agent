@@ -4,6 +4,8 @@
   A global dictionary of all names would also hit ordinary words.
 - **Always mask.** A name that is also a word is masked everywhere in that review, with no
   context rules.
+- **Possessives.** A name followed by "s" (a possessive written without the apostrophe) is masked
+  too, for names of four or more letters. Shorter ones collide with plural nouns.
 - **One pass.** A single regex finds contacts and words in the original text, so an inserted
   placeholder is never scanned again, and masking a masked text changes nothing.
 - **Counters only.** The result holds the masked text and counts, nothing else. No code path
@@ -29,6 +31,7 @@ URL = "[URL]"
 # Connectors inside a full name field. Never names themselves. The only words skipped for guests.
 NAME_STOPLIST = frozenset({"and", "the", "y", "et", "und"})
 MIN_NAME_LENGTH = 2
+POSSESSIVE_MIN_LENGTH = 4
 
 # Words of business-like host names that are not personal names. Masking them would replace
 # ordinary words with [HOST]. Applies to hosts only; a personal name that is also a word is not
@@ -84,6 +87,14 @@ def name_tokens(name: str | None) -> frozenset[str]:
     return frozenset(w for w in words if len(w) >= MIN_NAME_LENGTH and w not in NAME_STOPLIST)
 
 
+def _is_name(word: str, names: frozenset[str]) -> bool:
+    """`word` is a name, or a name plus "s" (a possessive without the apostrophe)."""
+    if word in names:
+        return True
+    stem = word.removesuffix("s")
+    return stem != word and len(stem) >= POSSESSIVE_MIN_LENGTH and stem in names
+
+
 class MaskResult(BaseModel):
     """The masked text and how many of each thing were masked. No names, no input pieces."""
 
@@ -121,10 +132,10 @@ class CommentMasker:
             kind = match.lastgroup
             if kind == "word":
                 folded = _fold(match.group())
-                if folded in guest:
+                if _is_name(folded, guest):
                     counts["guest"] += 1
                     return GUEST
-                if folded in host:
+                if _is_name(folded, host):
                     counts["host"] += 1
                     return HOST
             elif kind in _CONTACTS:

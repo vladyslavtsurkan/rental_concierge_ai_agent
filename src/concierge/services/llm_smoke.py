@@ -16,6 +16,10 @@ class TracingDisabledError(RuntimeError):
     """Tracing is off, so the call would be untraced and unpriced. We refuse to make it."""
 
 
+class OutputTruncatedError(RuntimeError):
+    """The model stopped at the output-token limit: the text is empty or cut off."""
+
+
 class SmokeLLMService:
     """One call to the model, traced in LangSmith and priced.
 
@@ -23,9 +27,12 @@ class SmokeLLMService:
     an API key and a missing key fails only the call that needs it.
     """
 
-    def __init__(self, *, timeout: float = 30.0, max_retries: int = 2) -> None:
+    def __init__(
+        self, *, timeout: float = 30.0, max_retries: int = 2, max_output_tokens: int = 1000
+    ) -> None:
         self._timeout = timeout
         self._max_retries = max_retries
+        self._max_output_tokens = max_output_tokens  # reasoning tokens count against it
 
     def run(self, prompt: str) -> SmokeLLMResult:
         if not enable_tracing():
@@ -45,6 +52,12 @@ class SmokeLLMService:
         finally:
             wait_for_all_tracers()
 
+        if response.response_metadata.get("status") == "incomplete":
+            raise OutputTruncatedError(
+                f"The model stopped at the output limit of {self._max_output_tokens} tokens "
+                "(reasoning counts). The call was billed; raise the limit."
+            )
+
         return SmokeLLMResult(text=text, run_id=str(run_id), usage=usage)
 
     def _build_model(self) -> ChatOpenAI:
@@ -54,6 +67,7 @@ class SmokeLLMService:
             reasoning_effort=AGENT_EFFORT_LEVEL,
             api_key=settings.api_key,
             use_responses_api=True,
+            max_tokens=self._max_output_tokens,
             timeout=self._timeout,
             max_retries=self._max_retries,
         )
@@ -78,14 +92,11 @@ class SmokeLLMService:
 
         model_name = response.response_metadata.get("model_name", AGENT_MODEL)
         service_tier = response.response_metadata.get("service_tier") or "standard"
-        approximated_cost = round(
-            estimate_cost_usd(model_name, response.usage_metadata, service_tier=service_tier),
-            6,
-        )
+        cost = estimate_cost_usd(model_name, response.usage_metadata, service_tier=service_tier)
         return TokenUsage(
             input_tokens=input_tokens,
             output_tokens=output_tokens,
             total_tokens=total_tokens,
             reasoning_tokens=reasoning,
-            cost_usd=approximated_cost,
+            cost_usd=cost,
         )
